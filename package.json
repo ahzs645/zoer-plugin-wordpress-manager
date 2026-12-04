@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Independent WordPress workspace for Zoer, with scoped reusable site operations.",
+  "packageManager": "bun@1.4.4",
   "scripts": {
     "build": "bun scripts/build.ts",
     "demo:build": "bun run build && bun build demo/host.ts --target=browser --outfile=dist/demo/index.mjs",
