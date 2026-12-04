@@ -111,7 +111,7 @@ export default function StaticWebsiteExport({ site, paused = false }: { site: Wo
     {error != null && !configure && <InlineAlert error={error} onDismiss={() => setError(null)} />}
     {query.isPending && !query.error && <p role="status" className="text-sm text-text-secondary">Loading saved exports…</p>}
     {!query.isPending && !query.error && !jobs.length && <p className="text-sm text-text-muted">No static exports yet.</p>}
-    {jobs.length > 0 && <div className="space-y-3"><div className="flex items-center justify-between gap-2"><h5 className="text-xs font-medium text-text-secondary">Saved exports</h5><Btn size="sm" variant="ghost" iconOnly icon={<RefreshCw className="h-3.5 w-3.5" />} aria-label="Refresh static exports" tooltip="Refresh static exports" loading={query.isFetching} onClick={() => void query.refetch()}>Refresh</Btn></div>
+    {jobs.length > 0 && <div className="space-y-3"><div className="flex items-center justify-between gap-2"><h5 className="text-xs font-medium text-text-secondary">Saved exports</h5><Btn size="sm" variant="ghost" icon={<RefreshCw className="h-3.5 w-3.5" />} aria-label="Refresh static exports" tooltip="Refresh static exports" loading={query.isFetching} onClick={() => void query.refetch()}>Refresh</Btn></div>
       {jobs.map((job, index) => {
         const preview = staticExportPreviewPath(job);
         return <div key={job.id} className="min-w-0 space-y-2 border-t border-border-muted pt-3">

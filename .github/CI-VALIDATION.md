@@ -7,10 +7,11 @@ Feature validation runs on pull requests and main, with cancellation for superse
 ```sh
 git submodule update --init wordpress-plugins/zoer-connect
 bun install --frozen-lockfile
+bun run sdk check
 bun run typecheck
 bun run test
 bun run build
-bun tools/zoer-plugin.mjs validate dist/package
+bun run zoer-plugin validate dist/package
 bun run release
 ```
 

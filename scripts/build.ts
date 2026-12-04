@@ -12,14 +12,13 @@ import { copySecurityRuntime } from "./security-runtime";
 const root = resolve(import.meta.dir, "..");
 const output = resolve(root, "dist/package");
 const SCOPE = ".zoer-native-wordpress-manager";
-// Must match zoer packages/api-types/src/native-workspace.ts NATIVE_WORKSPACE_SHARED_MODULES.
+// Must match NATIVE_WORKSPACE_SHARED_MODULES in @zoer/api-types (src/native-workspace.ts).
 const SHARED = ["react", "react/jsx-runtime", "react-dom", "@tanstack/react-query", "@zoer/plugin-ui/analysis", "@zoer/plugin-ui/button", "@zoer/plugin-ui/controls", "@zoer/plugin-ui/database", "@zoer/plugin-ui/workspace"];
 
 const built = await build({
   configFile: false,
   root,
   mode: "production",
-  resolve: { alias: { "@zoer/api-types": resolve(root, "packages/api-types/src/index.ts") } },
   logLevel: "warn",
   plugins: [tailwindcss(), react()],
   define: { "process.env.NODE_ENV": JSON.stringify("production") },

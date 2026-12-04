@@ -22,7 +22,7 @@ export default function ExtensionChangeLog({ siteIds, deployments, loading, erro
   return <section aria-label="Plugin and theme changes" className="min-w-0 space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="text-sm font-semibold text-text-heading">Plugin &amp; theme changes</h3>
-      <div className="flex items-center gap-2"><FilterChips label="Filter plugin and theme changes" options={[{ value: "all", label: "All" }, { value: "plugin", label: "Plugins" }, { value: "theme", label: "Themes" }]} value={filter} onChange={setFilter} /><Btn size="sm" variant="ghost" iconOnly icon={<RefreshCw className="h-3.5 w-3.5" />} tooltip="Refresh" aria-label="Refresh plugin and theme changes" loading={loading} onClick={onRefresh}>{null}</Btn></div>
+      <div className="flex items-center gap-2"><FilterChips label="Filter plugin and theme changes" options={[{ value: "all", label: "All" }, { value: "plugin", label: "Plugins" }, { value: "theme", label: "Themes" }]} value={filter} onChange={setFilter} /><Btn size="sm" variant="ghost" icon={<RefreshCw className="h-3.5 w-3.5" />} tooltip="Refresh" aria-label="Refresh plugin and theme changes" loading={loading} onClick={onRefresh}>{null}</Btn></div>
     </div>
     <p className="text-xs text-text-secondary">Changes made through Zoer. Changes made directly in WordPress or your hosting dashboard aren't listed here.</p>
     {error && <p role="alert" className="text-sm text-status-warning">Changes unavailable: {error}</p>}

@@ -33,14 +33,15 @@ Then:
 ```sh
 cd zoer-plugin-wordpress-manager
 bun install --frozen-lockfile
+bun run sdk check
 git submodule update --init wordpress-plugins/zoer-connect     # public repository, no token needed
 bun run typecheck
 bun run test
 bun run build
-bun tools/zoer-plugin.mjs validate dist/package
+bun run zoer-plugin validate dist/package
 ```
 
-All five must pass before you push a build to Zoer. `bun run release` (deterministic ZIP + digest) is only needed for a tagged release, and tagging and pushing releases is the user's call.
+All of them must pass before you push a build to Zoer. `bun run release` (deterministic ZIP + digest) is only needed for a tagged release, and tagging and pushing releases is the user's call.
 
 ### Reach Zoer
 
@@ -52,22 +53,22 @@ curl -fsS "$ZOER_URL/api/auth/status"        # "mode": "open" → no token neede
 bun tools/live-gate/zoer.ts check             # installed WordPress Manager version and state
 ```
 
-If Zoer is in password mode (`"openAccess": false`), ask the user for a **pairing link**, then run `bun tools/zoer-plugin.mjs pair "<link>"`. It prints `export ZOER_URL=…` and `export ZOER_TOKEN=…`. Keep `ZOER_TOKEN` in the shell environment only. Never copy the user's browser session.
+If Zoer is in password mode (`"openAccess": false`), ask the user for a **pairing link**, then run `bun run zoer-plugin pair "<link>"`. It prints `export ZOER_URL=…` and `export ZOER_TOKEN=…`. Keep `ZOER_TOKEN` in the shell environment only. Never copy the user's browser session.
 
 If the computer can't reach the address at all, stop and tell the user. Network reachability from a computer to the live Zoer is not something this repository can fix.
 
 ### Install a test build (dev push)
 
-`tools/zoer-plugin.mjs` is Zoer's plugin CLI exported as one file, so you don't need a Zoer checkout:
+`bun run zoer-plugin` runs Zoer's plugin CLI from the installed `@zoer/plugin-cli` SDK package, so you don't need a Zoer checkout:
 
 ```sh
 bun run build
-ZOER_URL=$ZOER_URL bun tools/live-gate/zoer.ts idle && ZOER_URL=$ZOER_URL bun tools/zoer-plugin.mjs dev dist/package --enable
+ZOER_URL=$ZOER_URL bun tools/live-gate/zoer.ts idle && ZOER_URL=$ZOER_URL bun run zoer-plugin dev dist/package --enable
 ```
 
 Check `idle` first, also when someone else is using the plugin. Zoer pins an approval to the plugin code it was given for: a new build parks every running push, restore or other external write with *Review and approve again*, so the person has to approve it a second time. Wait until `idle` prints `[]`.
 
-From a Zoer checkout the equivalent is `bun packages/plugin-cli/src/cli.ts dev dist/package --enable`. That needs `bun install` in Zoer's `backend/`, `packages/plugin-sdk` and `packages/plugin-cli`, because the CLI validates with the backend's manifest validator. The exported file avoids all that. Re-export it (`bun run plugin export-cli <path>` in Zoer) only when Zoer's CLI changes.
+The CLI version is the SDK release that package.json `overrides` names (`bun run sdk check`). To try another SDK release, run `bun run sdk use release <version>` and commit `package.json` with `bun.lock`; there is no exported CLI file to refresh.
 
 What `dev` does:
 
@@ -199,7 +200,7 @@ Fix these in this repository, add unit tests, push a dev build and verify on the
 
 ## 7. Before you finish
 
-- `bun run typecheck`, `bun run test`, `bun run build`, `bun tools/zoer-plugin.mjs validate dist/package` pass.
+- `bun run typecheck`, `bun run test`, `bun run build`, `bun run zoer-plugin validate dist/package` pass.
 - 040-destination compares equal to its baseline (`snap.ts compare … --ignore options`), and every import you created is rolled back and cleaned up.
 - `bun tools/live-gate/zoer.ts approvals` prints `[]`.
 - The test sites you started are stopped.

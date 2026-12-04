@@ -20,12 +20,7 @@
     "allowJs": true,
     "types": [
       "bun"
-    ],
-    "paths": {
-      "@zoer/api-types": [
-        "./packages/api-types/src/index.ts"
-      ]
-    }
+    ]
   },
   "include": [
     "demo/host.ts",

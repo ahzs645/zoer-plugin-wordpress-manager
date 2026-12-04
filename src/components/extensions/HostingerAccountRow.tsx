@@ -53,8 +53,8 @@ export default function HostingerAccountRow({ connection, busy, renameUnavailabl
       {editing
         ? <form className="flex min-w-0 items-center gap-1" onSubmit={event => { event.preventDefault(); void save(); }}>
             <input ref={input} aria-label="Account name" className={controlClass("compact", "min-w-0 flex-1")} value={name} maxLength={ACCOUNT_NAME_MAX + 20} disabled={saving} onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); cancel(); } }} />
-            <Btn size="sm" variant="ghost" type="submit" iconOnly icon={<Check className="h-3.5 w-3.5" />} aria-label="Save name" loading={saving}>{null}</Btn>
-            <Btn size="sm" variant="ghost" iconOnly icon={<X className="h-3.5 w-3.5" />} aria-label="Cancel renaming" disabled={saving} onClick={cancel}>{null}</Btn>
+            <Btn size="sm" variant="ghost" type="submit" icon={<Check className="h-3.5 w-3.5" />} aria-label="Save name" loading={saving}>{null}</Btn>
+            <Btn size="sm" variant="ghost" icon={<X className="h-3.5 w-3.5" />} aria-label="Cancel renaming" disabled={saving} onClick={cancel}>{null}</Btn>
           </form>
         : <div className="flex min-w-0 flex-wrap items-center gap-2 text-[12px] font-medium text-text-primary">
             <span className="break-words">{connection.name}</span>

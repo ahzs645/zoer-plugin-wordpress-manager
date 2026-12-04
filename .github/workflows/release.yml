@@ -1,6 +1,6 @@
 # Publishes the WordPress Manager plugin as a GitHub Release. Push a tag
-# v<manifest version>. The CLI is vendored: from a Zoer checkout run
-#   bun run plugin export-cli <this repo>/tools/zoer-plugin.mjs
+# v<manifest version>. The CLI is zoer-plugin from @zoer/plugin-cli, installed from the
+# SDK release that package.json `overrides` names (bun run sdk check).
 # Secrets: ZOER_PLUGIN_SIGNING_KEY (Ed25519 private key, PEM) and ZOER_PLUGIN_KEY_ID.
 # Add the matching public key under Extensions → Trusted signing keys in Zoer.
 # A release without both secrets fails. To publish an unsigned release on purpose,
@@ -52,7 +52,7 @@ jobs:
       - run: bun run typecheck
       - run: bun run test
       - run: $BUILD
-      - run: bun tools/zoer-plugin.mjs validate "$PACKAGE_DIR"
+      - run: bun run zoer-plugin validate "$PACKAGE_DIR"
       - name: Check the tag matches the manifest version
         run: |
           version=$(jq -r .version "$PACKAGE_DIR/manifest.json")
@@ -65,7 +65,7 @@ jobs:
         run: |
           set -o pipefail
           # A lone secret is a misconfiguration: the CLI refuses it rather than publishing unsigned.
-          bun tools/zoer-plugin.mjs release "$PACKAGE_DIR" --output release | tee "$RUNNER_TEMP/release-result.json"
+          bun run --silent zoer-plugin release "$PACKAGE_DIR" --output release | tee "$RUNNER_TEMP/release-result.json"
           if [ "$(tail -n 1 "$RUNNER_TEMP/release-result.json" | jq -r .signed)" != true ] && [ "$ALLOW_UNSIGNED" != true ]; then
             echo "::error::The package was not signed."
             exit 1

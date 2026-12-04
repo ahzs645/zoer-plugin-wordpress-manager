@@ -141,14 +141,15 @@ The [local Playground demo](docs/local-demo.md) runs the packaged workspace in Z
 
 ```sh
 bun install --frozen-lockfile
+bun run sdk check
 bun run typecheck
 bun run test
 bun run build
-bun tools/zoer-plugin.mjs validate dist/package
+bun run zoer-plugin validate dist/package
 bun run release
 ```
 
-`dist/package` contains the manifest, workers, reviewed computer command resources (including the scanner runtime), and bundled `native/index.js` / `native/style.css`. `dist/release` contains a deterministic ZIP and digest descriptor. Push `v<manifest version>` to publish those assets through GitHub Actions (`release.yml` runs the same typecheck, tests, build and `validate` as `check.yml`, with the same Bun, 1.4.4 from `packageManager`). Releases are signed with the host's documented `ZOER_PLUGIN_SIGNING_KEY` and `ZOER_PLUGIN_KEY_ID` repository secrets; without both the release fails, unless it is started manually on the tag with `allow_unsigned` (`gh workflow run release.yml --ref v<version> -f allow_unsigned=true`). Private keys never belong in this repository. Workflow actions are pinned to commit SHAs. Run the exported CLI under **Bun**.
+`dist/package` contains the manifest, workers, reviewed computer command resources (including the scanner runtime), and bundled `native/index.js` / `native/style.css`. `dist/release` contains a deterministic ZIP and digest descriptor. Push `v<manifest version>` to publish those assets through GitHub Actions (`release.yml` runs the same typecheck, tests, build and `validate` as `check.yml`, with the same Bun, 1.4.4 from `packageManager`). Releases are signed with the host's documented `ZOER_PLUGIN_SIGNING_KEY` and `ZOER_PLUGIN_KEY_ID` repository secrets; without both the release fails, unless it is started manually on the tag with `allow_unsigned` (`gh workflow run release.yml --ref v<version> -f allow_unsigned=true`). Private keys never belong in this repository. Workflow actions are pinned to commit SHAs. `zoer-plugin` is the CLI from `@zoer/plugin-cli`; run it under **Bun**.
 
 Zoer can build a committed source through Repos → Plugin using `zoer-plugin.json`, or install the ZIP/GitHub release through Plugins. This plugin repository is public; its release artifacts are publicly readable. Review the added `workspace:native`, `workspace:wordpress` and repository-development `workspace:repositories` permissions. Use normal versioned upgrades/rollback, keeping `wordpress-manager` as the ID. The plugin negotiates WordPress host contract version 1; install the accompanying Zoer host changes first.
 
@@ -171,7 +172,7 @@ Domain code is in `src/components/extensions`, `src/lib/queries`, `src/lib/wordp
 
 Other plugins can consume the host-owned `wordpress-site` adapter through an explicitly selected existing site, operation grants and `requiredAdapters`. Versioned operations cover public inspection, core status/check, extensions, health, backup metadata and sanitized deployment history. They do not grant production mutations or archive content. `wordpressSite(context, alias)` is available in the Zoer SDK for isolated workers. Trusted native plugins can use `createWordPressWorkspaceClient(host)` for the full typed WordPress API after reviewing `workspace:wordpress`; host confirmations and recovery checks still apply. the host's `examples/plugins/wordpress-maintenance` demonstrates a second consumer. Publishing/restores/core installation keep their reviewed workspace workflows.
 
-See [Zoer's architecture guide](https://github.com/ahzs645/zoer/blob/main/docs/wordpress-plugin.md) for the exact contract and boundaries. `packages/api-types` is a committed public contract snapshot from Zoer, so builds need no sibling checkout; refresh it deliberately when changing the contract. Shared UI declarations contain types only, not host control implementations.
+See [Zoer's architecture guide](https://github.com/ahzs645/zoer/blob/main/docs/wordpress-plugin.md) for the exact contract and boundaries. The API types (`@zoer/api-types`), the shared UI declarations (`@zoer/plugin-ui`, types only, not host control implementations) and the `zoer-plugin` CLI (`@zoer/plugin-cli`) come from the published Zoer SDK release that the package.json `overrides` name (currently [sdk-v0.3.0](https://github.com/ahzs645/zoer-plugins/releases/tag/sdk-v0.3.0)), so builds need no sibling checkout. `bun run sdk check` verifies that every `@zoer/*` dependency resolves through one release; move to a new one deliberately with `bun run sdk use release <version>` and commit `package.json` with `bun.lock`.
 
 ## Verification
 

@@ -29,8 +29,8 @@ Also:
 
 - Zoer: `https://zoer.k8s.overtheedgepaper.ca`. Open-access mode; dismiss the "Open access" notice with Continue.
 - Installed plugin: dev build **`wordpress-manager 0.9.2-dev.1791494242`**, already built from this tree. Rebuild/push only if you change code:
-  - `bun run typecheck && bun run test && bun run build && bun tools/zoer-plugin.mjs validate dist/package`
-  - `ZOER_URL=https://zoer.k8s.overtheedgepaper.ca bun tools/zoer-plugin.mjs dev dist/package --enable --label local-copy-users`
+  - `bun run typecheck && bun run test && bun run build && bun run zoer-plugin validate dist/package`
+  - `ZOER_URL=https://zoer.k8s.overtheedgepaper.ca bun run zoer-plugin dev dist/package --enable --label local-copy-users`
 - `export ZOER_URL=https://zoer.k8s.overtheedgepaper.ca` for `tools/live-gate/*`.
 - **Current state:** `ddev-zoer-connect-040-source` is **running** (started for these tests). No approvals are open.
 
