@@ -111,6 +111,7 @@ import { DEPLOY_KIND, GROUP_NAME_KIND, makeMainLive, parseGroupName, parseSiteDe
 import { extensionManagementNote, rememberConnectedWordPressSite } from "../../lib/queries/connected-wordpress-site";
 import SiteCardList, { type SiteCardControls } from "./SiteCardList";
 import SiteFavicon from "./SiteFavicon";
+import { siteScopeChoices } from "./siteScopeChoices";
 import { moveSiteCard, orderedSiteCards, readSiteCardPreferences, saveSiteCardPreferences, siteCardFaviconSite, siteCardId, siteCardMembers } from "./siteCardPreferences";
 
 function siteLocation(site: WordPressManagedSite) {
@@ -1030,11 +1031,15 @@ export default function WordPressManager({ page = "WordPress" }: { /** Page titl
     siteIds={site => identity.aliases(site.id).map(alias => alias.id)}
     onAddCopy={!isLocalWordPress(selected) ? () => setLinkRequest({ mode: "copy", source: selected, copies: selectedCopies }) : undefined}
     makeCopy={<Btn size="sm" onClick={() => setPullInto({ local: null, live: selected })}>{selectedCopies.length ? "Make another local copy" : "Make a local copy"}</Btn>} /> : null;
-  const scopeSelect = (className: string, short = false) => <label className={className}><span className="sr-only">Show sites</span><Select aria-label="Show WordPress sites" presentation="dropdown" searchable={false} value={scope} onChange={event => {
+  const scopeChoices = siteScopeChoices(connections);
+  const scopeLabel = scopeChoices.find(choice => choice.value === scope)?.label ?? "All sites";
+  // Phones show the filter as its icon beside the site picker (highlighted while it hides sites); the list keeps full labels.
+  const scopeSelect = (className: string, iconOnly = false) => <label className={className}><span className="sr-only">Show sites</span><Select aria-label="Show WordPress sites" title={`Show: ${scopeLabel}`} presentation="dropdown" dropdownWidth={iconOnly ? 240 : undefined} searchable={false} iconOnly={iconOnly}
+    optionDetails={iconOnly ? Object.fromEntries(scopeChoices.map(choice => [choice.value, { icon: choice.icon }])) : undefined} value={scope} onChange={event => {
     const value = event.target.value;
     if (value.startsWith("account:")) { setSiteAccount(value.slice("account:".length)); return; }
     setSiteAccount(null); setSiteScope(value as "all" | "local");
-  }} className={selectClass("compact", "w-full")}><option value="all">{short ? "All" : "All sites"}</option><option value="local">{short ? "Local" : "Local only"}</option>{connections.map(item => <option key={item.id} value={`account:${item.id}`}>{item.name}</option>)}</Select></label>;
+  }} className={selectClass("compact", `w-full ${iconOnly && scope !== "all" ? "border-accent/60 text-accent" : ""}`)}>{scopeChoices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}</Select></label>;
 
   // Account problems are not about one site, so they show with or without a selection.
   const accountNotices = <>
@@ -1134,15 +1139,17 @@ export default function WordPressManager({ page = "WordPress" }: { /** Page titl
         {/* Phones and tablets scroll this whole column (the header scrolls away, the section picker
             stays); desktops keep the header fixed and scroll only the section. */}
         <div ref={pageScroll} className="@container flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto lg:overflow-hidden">
-          {/* Phones: the site list is a picker, grouped like the desktop list, with the scope filter beside it. */}
+          {/* Phones: the site list is a picker, grouped like the desktop list. It keeps the row's width for long
+              names; the scope filter beside it is icon-only. */}
           <div className="flex items-center gap-2 px-3 pt-3 lg:hidden">
-            <label className="min-w-0 flex-1"><span className="sr-only">Site</span><Select searchable aria-label="Select WordPress site" optionDetails={siteOptions(pickerOrder, identity.aliases, pickerCopyOf, accountName)} value={selectedSummary?.id || ""} onChange={e => { setExtensionPlan(null); setDevelopingPlugin(null); setSelectedId(e.target.value); setTab("overview"); }} className={selectClass("compact")}><option value="" disabled>Select a site</option>{pickerOrder.map(site => <option key={site.id} value={site.id}>{displaySiteName(site)}</option>)}</Select></label>
-            {scopeSelect("w-[5.5rem] shrink-0", true)}
+            <label className="min-w-0 flex-1"><span className="sr-only">Site</span><Select searchable aria-label="Select WordPress site" title={selectedSummary ? displaySiteName(selectedSummary) : undefined} optionDetails={siteOptions(pickerOrder, identity.aliases, pickerCopyOf, accountName)} value={selectedSummary?.id || ""} onChange={e => { setExtensionPlan(null); setDevelopingPlugin(null); setSelectedId(e.target.value); setTab("overview"); }} className={selectClass("compact")}><option value="" disabled>Select a site</option>{pickerOrder.map(site => <option key={site.id} value={site.id}>{displaySiteName(site)}</option>)}</Select></label>
+            {scopeSelect("w-16 shrink-0", true)}
           </div>
           {selected ? <div className="max-w-5xl shrink-0 px-3 py-2 sm:px-4 sm:py-3">
-            {/* Phones keep this to one row so the section starts high on the screen; the rest of the site's identity moves into Overview. */}
+            {/* Phones keep the site's location and status whole: the actions wrap to the next line when both don't fit.
+                The rest of the site's identity moves into Overview. */}
             <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap sm:items-start">
-              <div className="min-w-[8rem] flex-1">
+              <div className="min-w-0 max-w-full sm:min-w-[8rem] sm:flex-1">
                 {/* Below lg the site picker above already names the site. */}
                 <div className="hidden min-w-0 items-center gap-1 lg:flex">
                   <h2 className="truncate text-[15px] font-semibold text-text-heading">{displaySiteName(selected)}</h2>
