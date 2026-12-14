@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Btn, Modal, Select, controlClass, selectClass } from "@zoer/plugin-ui/controls";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Btn, Modal, Select, controlClass, selectClass, useDialogs } from "@zoer/plugin-ui/controls";
 import { getApiBase, isDemoMode, PluginPage } from "@zoer/plugin-ui/workspace";
 import { Layout, Library, Package, RefreshCw } from "lucide-react";
 import { useMediaQuery } from "../../lib/useMediaQuery";
@@ -12,15 +12,19 @@ import { presetFor } from "../../lib/extension-library/presets";
 import { useCatalogKind } from "../../lib/queries/plugin-engine";
 import { wordpressQueries } from "../../lib/queries/wordpress";
 import { developmentHref, reposHref, type DevelopmentHandoff } from "./developmentHandoff";
-import { canDevelopInstalledExtension, type ExtensionKind } from "./repositoryPluginSelection";
+import { canDevelopInstalledExtension, type ExtensionKind, type RepositoryPluginLink } from "./repositoryPluginSelection";
 import { discoveryCandidate, filterProjects, isLocalSite, readInPairs, workspaceProjects, type Detected, type Project, type Source } from "./workspaceExtensions";
+import { unavailableLink, unlinkUnavailable } from "./unavailableDevelopmentLink";
 import FilterChips from "./FilterChips";
 import LibraryUseOnSite from "./LibraryUseOnSite";
 
 const linkClass = "inline-flex min-h-11 max-w-full items-center [overflow-wrap:anywhere] text-sm text-accent hover:underline sm:min-h-6";
 const kinds = ["theme", "plugin"] as const;
 
-function ProjectRow({ row, onUse, installed }: { row: Project; onUse: (entry: LibraryEntry) => void; installed: boolean }) {
+function ProjectRow({ row, onUse, installed, onUnlink, busy }: {
+  row: Project; onUse: (entry: LibraryEntry) => void; installed: boolean;
+  onUnlink?: () => void; busy: boolean;
+}) {
   const Icon = row.kind === "theme" ? Layout : Package;
   const { repo, saved } = row;
   return <li className="grid min-w-0 items-start gap-x-5 gap-y-1 py-3 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1fr)]">
@@ -52,7 +56,10 @@ function ProjectRow({ row, onUse, installed }: { row: Project; onUse: (entry: Li
           <p className="text-xs text-text-muted">{extension ? [extension.version, extension.status].filter(Boolean).join(" · ") : "Linked · " + site.status}</p>
         </div>;
       })}
-      {!row.targets.length && <p className="py-1 text-text-muted">{row.linked ? "Site unavailable" : "No linked site"}</p>}
+      {onUnlink ? <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="text-text-muted">Site unavailable</span>
+        <Btn size="sm" disabled={busy} onClick={onUnlink}>Unlink</Btn>
+      </div> : !row.targets.length && <p className="py-1 text-text-muted">{row.linked ? "Site unavailable" : "No linked site"}</p>}
       {saved && <Btn size="sm" onClick={() => onUse(saved)}>Use on site</Btn>}
     </div>
   </li>;
@@ -68,6 +75,9 @@ export default function WordPressProjects({ onBack, onLibrary, onUse }: Props) {
   const [source, setSource] = useState<Source>("all");
   const [search, setSearch] = useState("");
   const [using, setUsing] = useState<LibraryEntry | null>(null);
+  const client = useQueryClient(), dialogs = useDialogs();
+  const [unlinking, setUnlinking] = useState(false);
+  const [feedback, setFeedback] = useState<{ error: boolean; text: string } | null>(null);
   const demo = isDemoMode();
   const narrow = useMediaQuery("(max-width: 480px)");
   const [additional, setAdditional] = useState<string[]>([]);
@@ -87,6 +97,7 @@ export default function WordPressProjects({ onBack, onLibrary, onUse }: Props) {
   const links = useQuery({ queryKey: [getApiBase(), "site-repository-development", anchor],
     queryFn: () => stackClient.siteRepositories(anchor!), enabled: !!anchor && !demo, retry: false });
   const sources = links.data?.repositories ?? [];
+  const byRepo = new Map(sources.map(source => [source.id, source]));
   const base = workspaceProjects(repos, sites, sources, saved ?? []);
   const known = new Set(base.map(item => item.repo?.id));
   const other = repos.filter(repo => !known.has(repo.id));
@@ -117,7 +128,28 @@ export default function WordPressProjects({ onBack, onLibrary, onUse }: Props) {
   const visible = filtered.filter(row => kind === "all" || kind === row.kind);
   const unavailable = [catalog.error || !saved ? "extension library" : "", sitesQuery.error ? "site list" : "",
     repositories.error ? "repositories" : "", links.error ? "development links" : ""].filter(Boolean);
+  async function unlink(row: Project, link: RepositoryPluginLink) {
+    if (unlinking || !row.repo) return;
+    setUnlinking(true);
+    setFeedback(null);
+    try {
+      if (!await dialogs.confirm({
+        title: "Unlink unavailable site?",
+        description: `Remove the unavailable site link for ${row.name} from ${row.repo.name} (${link.folder === "." ? "repository root" : link.folder})? This stops its live updates. All files, Git history, library entries and other links stay in place.`,
+        confirmLabel: "Unlink",
+      })) return;
+      await unlinkUnavailable(link);
+      await Promise.all([
+        client.invalidateQueries({ queryKey: [getApiBase(), "site-repository-development"] }),
+        client.invalidateQueries({ queryKey: [getApiBase(), "wordpress-repository-development", link.repoId] }),
+      ]);
+      setFeedback({ error: false, text: `Unlinked ${row.name} from the unavailable site.` });
+    } catch (error) {
+      setFeedback({ error: true, text: error instanceof Error ? error.message : "Could not unlink the site. Refresh and try again." });
+    } finally { setUnlinking(false); }
+  }
   function refresh() {
+    setFeedback(null);
     void catalog.refetch(); void sitesQuery.refetch();
     if (!demo) void repositories.refetch();
     if (!demo && anchor) void links.refetch();
@@ -144,6 +176,7 @@ export default function WordPressProjects({ onBack, onLibrary, onUse }: Props) {
             <option value="unlinked">No linked site</option><option value="installed">Installed locally</option>
           </Select>
         </div>
+        {feedback && <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "text-sm text-status-error" : "text-sm text-text-secondary"}>{feedback.text}</p>}
         {unavailable.length > 0 && <p role="alert" className="text-sm text-status-warning">Could not load {unavailable.join(", ")}. Refresh to try again.</p>}
         {!demo && <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
           {other.length > 0 && source !== "installed" && <Btn size="sm" loading={inspections.isFetching} disabled={loading || inspections.isFetching}
@@ -164,7 +197,12 @@ export default function WordPressProjects({ onBack, onLibrary, onUse }: Props) {
             <span>Project</span><span>Repository and folder</span><span>{source === "installed" ? "Site and version" : "Development sites"}</span>
           </div>
           <ul aria-label="Themes and plugins" className="divide-y divide-border-default border-y border-border-default">
-            {visible.map(row => <ProjectRow key={row.key} row={row} onUse={setUsing} installed={source === "installed"} />)}
+            {visible.map(row => {
+              const link = !demo && source !== "installed" && row.repo && !sitesQuery.error && !links.error && !repositories.error
+                ? unavailableLink(row, byRepo.get(row.repo.id)) : undefined;
+              return <ProjectRow key={row.key} row={row} onUse={setUsing} installed={source === "installed"}
+                onUnlink={link ? () => void unlink(row, link) : undefined} busy={unlinking} />;
+            })}
           </ul></> : <p role="status" className="py-8 text-center text-sm text-text-secondary">
             {source === "installed" && !installed.data ? running.length ? "Choose Check running sites to see installed versions." : "No local sites are running." :
               search || kind !== "all" || source !== "all" ? "No matches for these filters." : "No projects yet. Add a source to the Extension library or link a repository in Development."}

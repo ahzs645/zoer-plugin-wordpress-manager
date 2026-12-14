@@ -2,9 +2,11 @@
 
 Independent source and releases for the `wordpress-manager` native plugin. This repository owns its interface and isolated workers. Zoer provides reviewed host services, shared controls and provider credential storage. The first extracted release is **0.5.0**; **0.5.1** adds the shared public type snapshot and reliable source resolution, preserving the existing plugin ID and site/account/backup/transfer state.
 
-## All themes & plugins (0.12.7)
+## All themes & plugins (0.12.8)
 
 Choose **WordPress → All themes & plugins** from the header or the phone menu. The [workspace overview](docs/releases/0.12.7.md) lists development projects and saved sources across sites. Select a repository, its Git history or a linked site to continue. **Check running sites** shows installed versions separately, including third-party extensions.
+
+For a **Site unavailable** entry, choose **Unlink** and confirm the project, repository and folder. This removes only that development link and stops its live updates. Git history, files, saved library entries and other sites stay intact. A saved or automatically discovered project can still appear without a link. The action requires one identifiable unavailable link for that folder. If several unavailable sites share the same folder, restore the sites to identify them in Development.
 
 ## Extension library
 

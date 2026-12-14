@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { unavailableLink, unlinkUnavailable } from "../src/components/extensions/unavailableDevelopmentLink";
 import { BRANDKIT_DOWNLOADS } from "../src/lib/extension-library/presets";
 import { discoveryCandidate, workspaceProjects, filterProjects, readInPairs, type Site, type Installed } from "../src/components/extensions/workspaceExtensions";
 
@@ -102,4 +103,50 @@ test("site inventories often return a raw slug in the name field", () => {
   const slug = "over-the-edge-newspaper";
   const installedOnly = workspaceProjects([], sites, [], [], [], [{...installed, kind: "theme", name: slug, slug}]);
   expect(installedOnly[0]?.name).toBe("Over The Edge Newspaper");
+});
+
+test("unavailable links are specific to the project and never inferred from a stopped site", () => {
+  const [row] = workspaceProjects([repo], sites, [source], []);
+  expect(unavailableLink(row!, source)).toBeUndefined();
+  const missing = { ...other, id: "gone", siteId: "archived" };
+  const mixed = { ...source, links: [link, other, missing, { ...missing, id: "theme", kind: "theme" as const }] };
+  const projects = workspaceProjects([repo], sites, [mixed], []);
+  const plugin = projects.find(item => item.kind === "plugin")!;
+  expect(unavailableLink(plugin, mixed)).toEqual(missing);
+  expect(plugin.targets.map(t => t.site.id)).toEqual(["a", "b"]);
+  expect(unavailableLink(projects.find(item => item.kind === "theme")!, mixed)?.id).toBe("theme");
+  expect(unavailableLink(plugin, { ...mixed, id: "other" })).toBeUndefined();
+  expect(unavailableLink(plugin, { ...mixed, links: [...mixed.links, { ...missing, id: "another", siteId: "gone2" }] })).toBeUndefined();
+  expect(unavailableLink(plugin, { ...mixed, links: [{ ...missing, id: undefined }] })).toBeUndefined();
+  expect(JSON.stringify(projects)).not.toContain("archived");
+});
+
+test("unlink rechecks the specific unavailable link and never requests a repository-wide delete", async () => {
+  const target = { ...link, id: "one&two", repoId: "my/repo" };
+  const calls: string[] = [];
+  await unlinkUnavailable(target, async <T>(path: string, init?: RequestInit) => {
+    calls.push((init?.method ?? "GET") + " " + path);
+    return (init ? { ok: true } : { links: [other, target], busy: false, sites: [sites[1]] }) as T;
+  });
+  const path = "/wordpress-manager/repositories/my%2Frepo/development";
+  expect(calls).toEqual(["GET " + path, "DELETE " + path + "?linkId=one%26two"]);
+  for (const id of [undefined, "", "  "]) {
+    await expect(unlinkUnavailable({ ...target, id }, async () => { calls.push("unexpected"); throw Error(); })).rejects.toThrow("Missing");
+  }
+  expect(calls).toHaveLength(2);
+});
+
+test("a restored site, busy repository or changed target blocks unlink after confirmation", async () => {
+  for (const state of [
+    { busy: true }, { busy: undefined }, { sites }, { sites: undefined }, { links: [] }, { links: [link, link] },
+    ...[{ folder: "new" }, { slug: "new" }, { id: "new" }, { kind: "theme" }, { repoId: "new" }, { siteId: "new" }]
+      .map(change => ({ links: [{ ...link, ...change }] })),
+  ]) {
+    let calls = 0;
+    await expect(unlinkUnavailable(link, async <T>() => {
+      calls++;
+      return { links: [link], busy: false, sites: [], ...state } as T;
+    })).rejects.toThrow(/Wait|changed/);
+    expect(calls).toBe(1);
+  }
 });
