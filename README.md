@@ -2,7 +2,11 @@
 
 Independent source and releases for the `wordpress-manager` native plugin. This repository owns its interface and isolated workers. Zoer provides reviewed host services, shared controls and provider credential storage. The first extracted release is **0.5.0**; **0.5.1** adds the shared public type snapshot and reliable source resolution, preserving the existing plugin ID and site/account/backup/transfer state.
 
-## Extension library (unreleased)
+## All themes & plugins (0.12.7)
+
+Choose **WordPress → All themes & plugins** from the header or the phone menu. The [workspace overview](docs/releases/0.12.7.md) lists development projects and saved sources across sites. Select a repository, its Git history or a linked site to continue. **Check running sites** shows installed versions separately, including third-party extensions.
+
+## Extension library
 
 **WordPress → Extension library** manages your own plugins and themes by GitHub repository. Add repositories individually, add a manifest from GitHub, JSON or an already imported repository, and export the combined library with its manifest sources and snapshots. Search the saved extensions, copy an `@wordpress` chat reference, edit sources, or explicitly review and save a refreshed manifest. The feature lives entirely in WordPress Manager and uses its existing scoped catalog and host services. Adding references does not clone, install or activate code. See [the guide and chat support](docs/extension-library.md) and [example manifest](docs/examples/wordpress-library.json).
 

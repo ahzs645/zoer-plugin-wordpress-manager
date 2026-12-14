@@ -13,6 +13,7 @@ import LinkSiteDialog, { type LinkRequest } from "./LinkSiteDialog";
 import ConnectionProblemCard from "./ConnectionProblemCard";
 import { useConnectionHealth, type ConnectionProblem } from "./connectionHealth";
 import WordPressRepositoryDevelopment from "./WordPressRepositoryDevelopment";
+import WordPressProjects from "./WordPressProjects";
 import WordPressExtensionLibrary from "./WordPressExtensionLibrary";
 import { canDevelopInstalledExtension, sourceForInstalled, type SiteRepositorySource } from "./repositoryPluginSelection";
 import ThemeLocalGit from "./ThemeLocalGit";
@@ -211,6 +212,7 @@ function providerIcon(provider: WordPressManagedSite["provider"]) {
 
 export default function WordPressManager({ page = "WordPress" }: { /** Page title; the manager draws its own header so it can contribute actions. */ page?: string }) {
   const dialogs = useDialogs();
+  const [view, setView] = useResourceSelection<"extensions" | null>("view", null, ["extensions"]);
   const [selectedId, setSelectedId] = useResourceSelection<string | null>("site", null);
   const [createOpen, setCreateOpen] = useState(false);
   const [createMode, setCreateMode] = useState<"blank" | "backup" | "hostinger">("blank");
@@ -219,7 +221,7 @@ export default function WordPressManager({ page = "WordPress" }: { /** Page titl
   const [addSiteOpen, setAddSiteOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
   const [tab, setTab] = useResourceSelection<ManagerTab>("tab", "overview", MANAGER_TABS);
-  const section = managerSection(tab);
+  const section = view === "extensions" ? "overview" : managerSection(tab);
   const [busy, setBusy] = useState<string | null>(null);
   const lifecycleLock = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -322,7 +324,7 @@ export default function WordPressManager({ page = "WordPress" }: { /** Page titl
   const accountName = (site: WordPressManagedSite) => { const id = accountOf(site); return id ? connections.find(item => item.id === id)?.name ?? null : null; };
   const scope: SiteScope = siteAccount && connections.some(item => item.id === siteAccount) ? `account:${siteAccount}` : siteScope;
   const inScope = (site: WordPressManagedSite) => siteInScope(site, scope, accountOf, item => item.sourceSiteId ? sites.find(other => other.id === item.sourceSiteId) ?? null : null);
-  const selectedSummary = identity.sites.find(site => site.id === identity.canonicalId(selectedId ?? "") && inScope(site)) ?? null;
+  const selectedSummary = view === "extensions" ? null : identity.sites.find(site => site.id === identity.canonicalId(selectedId ?? "") && inScope(site)) ?? null;
   const inspectSelected = Boolean(selectedSummary && (!isLocalWordPress(selectedSummary) || selectedSummary.status === "running"));
   // Activity uses saved receipts; opening it does not need to run Site Health or inspect extensions.
   const detailSection = detailSectionFor(tab) ?? "overview";
@@ -373,9 +375,9 @@ export default function WordPressManager({ page = "WordPress" }: { /** Page titl
     try { await Promise.all([load(true, true), health.recheck()]); } finally { setBusy(null); }
   };
   useEffect(() => {
-    if (!sitesQuery.data) return;
+    if (view === "extensions" || !sitesQuery.data) return;
     setSelectedId(current => current && scopedSites.some(site => site.id === current) ? current : scopedSites[0]?.id || null);
-  }, [sitesQuery.data, scope, setSelectedId]);
+  }, [sitesQuery.data, scope, setSelectedId, view]);
   useEffect(() => { setPublishConnection(current => current || connectionsQuery.data?.[0]?.id || ""); }, [connectionsQuery.data]);
   // 0.8.0: every site uses the plugin transfer engine; the 0.7.x per-site switch records are tidied away once per page load.
   useEffect(() => { void retireEngineRecords().catch(() => undefined); }, []);
@@ -977,6 +979,7 @@ export default function WordPressManager({ page = "WordPress" }: { /** Page titl
     { label: "Trash", icon: <Trash2 className="h-4 w-4" />, onClick: () => setTrashOpen(true) },
   ];
   const headerActions = [
+    { label: "All themes & plugins", icon: <Code2 className="h-4 w-4" />, onClick: () => setView("extensions") },
     { label: "Extension library", icon: <Package className="h-4 w-4" />, onClick: () => setLibraryOpen(true) },
     { label: "Connect existing site", icon: <Link2 className="h-4 w-4" />, onClick: () => setAddSiteOpen(true) },
     { label: "Provider accounts", icon: <Cloud className="h-4 w-4" />, onClick: () => setProvidersOpen(true) },
@@ -987,7 +990,13 @@ export default function WordPressManager({ page = "WordPress" }: { /** Page titl
   // Create a live site: plans continue (link + push) while this page is open.
   useGoLiveOrchestrator(sites);
   const goLivePlans = useGoLivePlans();
-  if (libraryOpen) return <WordPressExtensionLibrary onBack={() => setLibraryOpen(false)} onUseOnSite={next => { setHandoff(next); setLibraryOpen(false); setExtensionPlan(null); setSelectedId(next.siteId); setDevelopingPlugin(null); setDevelopingTheme(null); setTab("development"); }} />;
+  const openDevelopment = (next: DevelopmentHandoff) => {
+    setHandoff(next); setLibraryOpen(false); setExtensionPlan(null);
+    setSiteAccount(null); setSiteScope("all"); setSelectedId(next.siteId);
+    setDevelopingPlugin(null); setDevelopingTheme(null); setTab("development"); setView(null);
+  };
+  if (libraryOpen) return <WordPressExtensionLibrary backLabel={view ? "Back to projects" : "Back to sites"} onBack={() => setLibraryOpen(false)} onUseOnSite={openDevelopment} />;
+  if (view === "extensions") return <WordPressProjects onBack={() => setView(null)} onLibrary={() => setLibraryOpen(true)} onUse={openDevelopment} />;
   if (loading) return <PluginPage title={page} fill actions={headerActions} primary={newSiteButton}><div className="flex min-h-72 items-center justify-center text-[13px] text-text-secondary"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading sites…</div></PluginPage>;
 
   const lifecycle = selected ? wordpressLifecycleAction(selected) : null;

@@ -20,7 +20,7 @@ function downloadManifest(manifest: LibraryManifest) {
   const link = document.createElement("a"); link.href = url; link.download = "wordpress-library.json"; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-export default function WordPressExtensionLibrary({ onBack, onUseOnSite }: { onBack: () => void; /** Opens Development with the chosen site, repository and folders. */ onUseOnSite?: (handoff: DevelopmentHandoff) => void }) {
+export default function WordPressExtensionLibrary({ onBack, onUseOnSite, backLabel = "Back to sites" }: { backLabel?: string; onBack: () => void; /** Opens Development with the chosen site, repository and folders. */ onUseOnSite?: (handoff: DevelopmentHandoff) => void }) {
   const catalog = useCatalogKind(LIBRARY_KIND, { refetchInterval: 30_000 });
   const client = useQueryClient();
   const [editor, setEditor] = useState<{ type: "repository" | "manifest" | "import"; record?: LibraryRecord } | null>(null);
@@ -51,7 +51,7 @@ export default function WordPressExtensionLibrary({ onBack, onUseOnSite }: { onB
     { label: "Export library", icon: <Download className="h-4 w-4" />, disabled: !ready || !!busy || !parsed.sources.length, onClick: () => void work("export", async () => { downloadManifest(exportLibrary(catalog.data ?? [])); setNotice("Library exported with individual repositories and manifest snapshots."); }) },
     { label: "Refresh", iconOnly: true, icon: <RefreshCw className="h-4 w-4" />, disabled: !!busy, onClick: () => void catalog.refetch() },
   ];
-  return <PluginPage title="Extension library" onBack={onBack} backLabel="Back to sites" fill actions={actions} primary={<Btn variant="primary" icon={<Plus className="h-4 w-4" />} disabled={!ready || !!busy} onClick={addRepository}>Add repository</Btn>}>
+  return <PluginPage title="Extension library" onBack={onBack} backLabel={backLabel} fill actions={actions} primary={<Btn variant="primary" icon={<Plus className="h-4 w-4" />} disabled={!ready || !!busy} onClick={addRepository}>Add repository</Btn>}>
   <div className="min-h-0 flex-1 overflow-y-auto">
   <section aria-label="WordPress extension library" className="min-w-0 space-y-5 p-3 sm:p-4">
     {!empty && <p className="max-w-2xl text-sm text-text-secondary">Reference a saved plugin or theme in chat with <code>@wordpress</code>.{onUseOnSite ? " Use on site picks a local site and repository, then continues in Development to link, build, review and install it." : " Use Development to build and install it."}</p>}
