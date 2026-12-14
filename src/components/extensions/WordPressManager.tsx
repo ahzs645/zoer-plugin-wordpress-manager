@@ -14,7 +14,9 @@ import ConnectionProblemCard from "./ConnectionProblemCard";
 import { useConnectionHealth, type ConnectionProblem } from "./connectionHealth";
 import WordPressRepositoryDevelopment from "./WordPressRepositoryDevelopment";
 import WordPressExtensionLibrary from "./WordPressExtensionLibrary";
-import { canDevelopInstalledPlugin, type SiteRepositorySource } from "./repositoryPluginSelection";
+import { canDevelopInstalledExtension, sourceForInstalled, type SiteRepositorySource } from "./repositoryPluginSelection";
+import ThemeLocalGit from "./ThemeLocalGit";
+import type { DevelopmentHandoff } from "./developmentHandoff";
 import { useResourceSelection } from "@zoer/plugin-ui/workspace";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -39,6 +41,8 @@ import {
   Trash2,
   Unlink2,
   CheckCircle2,
+  Code2,
+  GitBranch,
 } from "lucide-react";
 import {
   api,
@@ -232,6 +236,9 @@ export default function WordPressManager({ page = "WordPress" }: { /** Page titl
   const [editError, setEditError] = useState<string | null>(null);
   const [separatedPairs, setSeparatedPairs] = useState(() => readSeparatedSitePairs());
   const [developingPlugin,setDevelopingPlugin]=useResourceSelection<string|null>("plugin",null);
+  const [developingTheme,setDevelopingTheme]=useResourceSelection<string|null>("theme",null);
+  // Use on site (Extension library): shown and prefilled on the chosen site's Development page.
+  const [handoff,setHandoff]=useState<DevelopmentHandoff|null>(null);
   const [extensionQuery, setExtensionQuery] = useState("");
   const [extensionSlug, setExtensionSlug] = useState("");
   const [directoryResults, setDirectoryResults] = useState<Array<{ slug: string; name: string; description: string; imageUrl: string | null }>>([]);
@@ -473,6 +480,7 @@ export default function WordPressManager({ page = "WordPress" }: { /** Page titl
     if (site.id !== selectedId) setExtensionPlan(null);
     setSelectedId(site.id);
     setDevelopingPlugin(null);
+    setDevelopingTheme(null);
     setTab("overview");
   };
   const setPairSeparated = (sourceId: string, separated: boolean) => {
@@ -979,7 +987,7 @@ export default function WordPressManager({ page = "WordPress" }: { /** Page titl
   // Create a live site: plans continue (link + push) while this page is open.
   useGoLiveOrchestrator(sites);
   const goLivePlans = useGoLivePlans();
-  if (libraryOpen) return <WordPressExtensionLibrary onBack={() => setLibraryOpen(false)} />;
+  if (libraryOpen) return <WordPressExtensionLibrary onBack={() => setLibraryOpen(false)} onUseOnSite={next => { setHandoff(next); setLibraryOpen(false); setExtensionPlan(null); setSelectedId(next.siteId); setDevelopingPlugin(null); setDevelopingTheme(null); setTab("development"); }} />;
   if (loading) return <PluginPage title={page} fill actions={headerActions} primary={newSiteButton}><div className="flex min-h-72 items-center justify-center text-[13px] text-text-secondary"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading sites…</div></PluginPage>;
 
   const lifecycle = selected ? wordpressLifecycleAction(selected) : null;
@@ -1061,7 +1069,7 @@ export default function WordPressManager({ page = "WordPress" }: { /** Page titl
       {pilotOpen && <WordPressKubernetesPilot onClose={() => setPilotOpen(false)} />}
       <WordPressAddSite open={addSiteOpen} onOpenChange={setAddSiteOpen} existingUrls={sites.flatMap(site => [site.url, site.managedUrl, site.provider === "hostinger" && site.domain ? `https://${site.domain}` : null].filter((value): value is string => Boolean(value)))} onAdded={async (endpoint, verified = true) => {
         await rememberConnectedWordPressSite(client, endpoint);
-        setSiteQuery(""); setSiteScope("all"); setSiteAccount(null); setSelectedId(endpoint.id); setDevelopingPlugin(null); setTab("overview");
+        setSiteQuery(""); setSiteScope("all"); setSiteAccount(null); setSelectedId(endpoint.id); setDevelopingPlugin(null); setDevelopingTheme(null); setTab("overview");
         setNotice(verified ? "Website connected." : "Connection saved. Its source check needs attention.");
         void load(true, true);
       }} />
@@ -1183,7 +1191,7 @@ export default function WordPressManager({ page = "WordPress" }: { /** Page titl
             {detailError && (isTransferFence(detailError)
               ? <div role="status" className="mb-3 text-sm text-status-warning">{TRANSFER_FENCE_NOTICE} <Btn size="sm" onClick={() => selected && void loadDetails(selected.id)}>Retry section</Btn></div>
               : <div role="alert" className="mb-3 text-sm text-status-error">{detailError} <Btn size="sm" onClick={() => selected && void loadDetails(selected.id)}>Retry section</Btn></div>)}
-            {section === "development" ? <div className="min-w-0 space-y-6">{selected && ["hostinger", "zoer-connect"].includes(selected.provider) ? <LiveSiteDevelopment site={selected} copies={selectedCopies} onSelect={copy => { selectSite(copy); setTab("development"); }} onMakeCopy={() => setPullInto({ local: null, live: selected })} /> : <WordPressRepositoryDevelopment />}{selected && <SiteStackPanel site={selected} />}</div>
+            {section === "development" ? <div className="min-w-0 space-y-6">{selected && ["hostinger", "zoer-connect"].includes(selected.provider) ? <LiveSiteDevelopment site={selected} copies={selectedCopies} onSelect={copy => { selectSite(copy); setTab("development"); }} onMakeCopy={() => setPullInto({ local: null, live: selected })} /> : <WordPressRepositoryDevelopment handoff={handoff && handoff.siteId === selected?.id ? handoff : null} onHandoffDone={() => setHandoff(null)} onOpenLibrary={() => setLibraryOpen(true)} />}{selected && <SiteStackPanel site={selected} />}</div>
             : section === "history" ? (selected ? <SiteActivity key={selected.id} site={selected} transferSiteIds={transferSiteIds} siteIds={selected ? [selected.id, ...connectionMembers.map(member => member.id)] : []} sites={sites} canonicalId={identity.canonicalId} deployments={siteDeployments} loading={deploymentsQuery.isFetching} error={deploymentsQuery.error?.message || deploymentRecords.error?.message} onRefresh={() => { void deploymentsQuery.refetch(); void deploymentRecords.refetch(); }} busy={busy} onVerify={confirmDeployment} /> : <EmptyState icon={<Globe2 className="h-7 w-7" />} title="Select a WordPress site" />)
             : detailLoading && section !== "overview" ? <div className="flex min-h-52 items-center justify-center text-[12px] text-text-secondary"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Inspecting site…</div> : (
               <>
@@ -1198,7 +1206,7 @@ export default function WordPressManager({ page = "WordPress" }: { /** Page titl
                 {section === "plugins" && selected?.provider === "hostinger" && <RecoveryPointStatus until={recoveryPointValidUntil(recoveryPointsFor([...(selectedDetails?.recoveryPoints ?? []), ...recoveryPoints], selected))} onBackups={() => setTab("backups")} />}
                 {section === "plugins" && recoveryGate && recoveryGate.input.siteId === selected?.id && <div className="mb-3"><RecoveryPointPanel gate={recoveryGate.gate} action={`${wordpressExtensionActionLabel(recoveryGate.input.operation)} ${recoveryGate.input.slugs.length > 1 ? `${recoveryGate.input.slugs.length} ${recoveryGate.input.kind}s` : (() => { const slug = recoveryGate.input.slugs[0] ?? ""; const row = [...(selectedDetails?.plugins ?? []), ...(selectedDetails?.themes ?? [])].find(entry => entry.slug === slug); return row ? extensionDisplayName(row.name, row.slug) : slug; })()}`} busy={busy === "recovery"} error={recoveryGate.error} onRecord={label => void recordAndRetry(label)} onDismiss={() => setRecoveryGate(null)} /></div>}
                 {section === "plugins" && <PageTabs id="wordpress-extension-kinds" label="Plugins or themes" tabs={EXTENSION_KINDS} value={tab === "themes" ? "theme" : "plugin"} onChange={kind => setTab(kind === "theme" ? "themes" : "plugins")} />}
-                {section === "plugins" && <PageTabPanel id="wordpress-extension-kinds" value={tab === "themes" ? "theme" : "plugin"} className="pt-3"><ExtensionsTab key={tab === "themes" ? "theme" : "plugin"} developingPlugin={developingPlugin} onDevelop={tab === "themes" ? undefined : setDevelopingPlugin} kind={tab === "themes" ? "theme" : "plugin"} onSecurity={selected?.provider === "ddev" ? () => setTab("security") : undefined} paused={transferWriting} site={selected} connectSiteId={connectSite?.id} connectConnected={connectSite?.provider === "zoer-connect" && connectSite.status === "connected"} rows={(tab === "themes" ? selectedDetails?.themes : selectedDetails?.plugins) || []} query={extensionQuery} setQuery={setExtensionQuery} slug={extensionSlug} setSlug={setExtensionSlug} directoryResults={directoryResults} busy={busy} error={error} onSearch={searchDirectory} onPlan={planExtension} /></PageTabPanel>}
+                {section === "plugins" && <PageTabPanel id="wordpress-extension-kinds" value={tab === "themes" ? "theme" : "plugin"} className="pt-3"><ExtensionsTab key={tab === "themes" ? "theme" : "plugin"} developingPlugin={tab === "themes" ? developingTheme : developingPlugin} onDevelop={tab === "themes" ? setDevelopingTheme : setDevelopingPlugin} kind={tab === "themes" ? "theme" : "plugin"} onSecurity={selected?.provider === "ddev" ? () => setTab("security") : undefined} paused={transferWriting} site={selected} connectSiteId={connectSite?.id} connectConnected={connectSite?.provider === "zoer-connect" && connectSite.status === "connected"} rows={(tab === "themes" ? selectedDetails?.themes : selectedDetails?.plugins) || []} query={extensionQuery} setQuery={setExtensionQuery} slug={extensionSlug} setSlug={setExtensionSlug} directoryResults={directoryResults} busy={busy} error={error} onSearch={searchDirectory} onPlan={planExtension} /></PageTabPanel>}
                 {section === "caching" && <CachingTab site={selected} hostinger={selected ? identity.aliases(selected.id).find(alias => alias.provider === "hostinger") ?? (selected.provider === "hostinger" ? selected : null) : null} publicEndpoint={siteEndpoints.data?.endpoints.find(endpoint => endpoint.id === (connectSite?.id ?? selected?.id)) ?? null} onReconnect={() => setProvidersOpen(true)} />}
                 {section === "security" && selected && <WordPressSecurity key={selected.id} site={selected} onStart={() => void changeLifecycle(selected)} />}
                 {section === "backups" && connectSite?.provider === "zoer-connect" && <div className="mb-5"><PluginPulls key={connectSite.id} siteId={connectSite.id} siteName={selected?.name ?? connectSite.name} /></div>}
@@ -1408,9 +1416,11 @@ const EXTENSION_KINDS = [{ id: "plugin", label: "Plugins" }, { id: "theme", labe
 function ExtensionsTab({ developingPlugin=null, onDevelop, kind, onSecurity, paused = false, site, connectSiteId, connectConnected = false, rows, query, setQuery, slug, setSlug, directoryResults, busy, error, onSearch, onPlan }: { developingPlugin?:string|null; onDevelop?:(slug:string|null)=>void; kind: WordPressExtensionKind; /** Switches between the Plugins and Themes halves. */ /** Opens the local scanner (local DDEV sites). */ onSecurity?: () => void; /** A transfer is changing this site; changes wait. */ paused?: boolean; site: WordPressManagedSite | null; connectSiteId?: string; /** Zoer Connect is already connected (no pairing box). */ connectConnected?: boolean; rows: WordPressInstalledExtension[]; query: string; setQuery: (value: string) => void; slug: string; setSlug: (value: string) => void; directoryResults: Array<{ slug: string; name: string; description: string; imageUrl: string | null }>; busy: string | null; error: string | null; onSearch: (kind: WordPressExtensionKind) => void; onPlan: (kind: WordPressExtensionKind, operation: WordPressExtensionOperation, slugs: string[]) => void }) {
   const [addOpen, setAddOpen] = useState(false);
   const [searched, setSearched] = useState(false);
-  const sources=useQuery({queryKey:[getApiBase(),"site-repository-development",site?.id],queryFn:()=>json<{repositories:SiteRepositorySource[]}>(`/wordpress-manager/sites/${encodeURIComponent(site!.id)}/repository-development`),enabled:kind==='plugin'&&(site?.provider==='ddev'||site?.provider==='kubernetes')&&!isDemoMode(),refetchInterval:30000});
-  const sourceFor=(slug:string)=>sources.data?.repositories.find(source=>(source.links??(source.link?[source.link]:[])).some(link=>link.siteId===site?.id&&link.slug===slug&&link.kind!=="theme"));
-  const developed=rows.find(row=>row.slug===developingPlugin&&canDevelopInstalledPlugin(site?.provider??'',kind,row.status,row.slug));
+  const sources=useQuery({queryKey:[getApiBase(),"site-repository-development",site?.id],queryFn:()=>json<{repositories:SiteRepositorySource[]}>(`/wordpress-manager/sites/${encodeURIComponent(site!.id)}/repository-development`),enabled:(site?.provider==='ddev'||site?.provider==='kubernetes')&&!isDemoMode(),refetchInterval:30000});
+  // Plugins and themes each match their own kind of link: a theme never claims its companion plugin's source.
+  const sourceFor=(slug:string)=>site?sourceForInstalled(sources.data?.repositories??[],site.id,slug,kind)?.source:undefined;
+  const developed=rows.find(row=>row.slug===developingPlugin&&canDevelopInstalledExtension(site?.provider??'',kind,row.status,row.slug));
+  const [localGit,setLocalGit]=useState<WordPressInstalledExtension|null>(null);
   const decode = (value: string) => { const el = document.createElement("textarea"); el.innerHTML = value; return el.value; };
   const title = (row: WordPressInstalledExtension) => extensionDisplayName(row.name, row.slug);
   const filtered = rows.filter(row => `${row.name} ${row.slug} ${title(row)}`.toLowerCase().includes(query.toLowerCase()));
@@ -1420,12 +1430,16 @@ function ExtensionsTab({ developingPlugin=null, onDevelop, kind, onSecurity, pau
   // The common change is a button; deleting and development are in the row's menu.
   const actions = (row: WordPressInstalledExtension) => {
     const operations = wordpressExtensionActions(kind, row.status, row.updateAvailable);
-    const develop = onDevelop && canDevelopInstalledPlugin(site?.provider ?? "", kind, row.status, row.slug);
+    const develop = onDevelop && canDevelopInstalledExtension(site?.provider ?? "", kind, row.status, row.slug);
+    // Themes show Development as a button (phones and desktop); an unlinked theme can also start local Git.
+    const themeDevelop = develop && kind === "theme";
     const menu = [
-      ...(develop ? [{ label: sourceFor(row.slug) ? "Development" : "Develop from a repository", icon: <Package className="h-4 w-4" />, disabled: busy !== null, onClick: () => onDevelop!(row.slug) }] : []),
+      ...(develop && !themeDevelop ? [{ label: sourceFor(row.slug) ? "Development" : "Develop from a repository", icon: <Package className="h-4 w-4" />, disabled: busy !== null, onClick: () => onDevelop!(row.slug) }] : []),
+      ...(themeDevelop && !sourceFor(row.slug) ? [{ label: "Start local Git", icon: <GitBranch className="h-4 w-4" />, disabled: busy !== null || isDemoMode(), onClick: () => setLocalGit(row) }, { label: "Develop from a repository", icon: <Package className="h-4 w-4" />, disabled: busy !== null, onClick: () => onDevelop!(row.slug) }] : []),
       ...operations.filter(op => op === "uninstall").map(op => ({ label: `${wordpressExtensionActionLabel(op)} ${kind}`, icon: <Trash2 className="h-4 w-4" />, tone: "danger" as const, disabled: locked, onClick: () => plan(op, [row.slug]) })),
     ];
     return <div className="flex items-center justify-end gap-1">
+      {themeDevelop && <Btn size="sm" icon={<Code2 className="h-3.5 w-3.5" />} aria-label={`Development for ${title(row)}`} disabled={busy !== null} onClick={() => onDevelop!(row.slug)}>Development</Btn>}
       {operations.filter(op => op !== "uninstall").map(op => <Btn key={op} size="sm" variant={op === "update" ? "primary" : "secondary"} aria-label={`${wordpressExtensionActionLabel(op)} ${title(row)}`} disabled={locked} onClick={() => plan(op, [row.slug])}>{wordpressExtensionActionLabel(op)}</Btn>)}
       {menu.length > 0 && <ActionMenu label={`More actions for ${title(row)}`} size="sm" items={menu} />}
     </div>;
@@ -1440,7 +1454,8 @@ function ExtensionsTab({ developingPlugin=null, onDevelop, kind, onSecurity, pau
   if (!site.capabilities.extensions) return <EmptyState icon={<Package className="h-7 w-7" />} title={`${kind === "plugin" ? "Plugin" : "Theme"} management unavailable`} description={extensionManagementNote(site)} />;
   if (isLocalWordPress(site) && site.status !== "running") return <EmptyState icon={<Package className="h-7 w-7" />} title={`Start the site to see its ${kind}s`} description="Zoer reads the installed plugins and themes from the running site. Use Start site above." />;
   return <div className="@container space-y-3">
-    {developed&&onDevelop&&<Modal title={`Development · ${title(developed)}`} onClose={()=>onDevelop(null)} footer={<Btn onClick={()=>onDevelop(null)}>Close development</Btn>}><WordPressRepositoryDevelopment key={`${site.id}:${developed.slug}`} targetPlugin={{siteId:site.id,slug:developed.slug}}/></Modal>}
+    {developed&&onDevelop&&<Modal title={`Development · ${title(developed)}`} onClose={()=>onDevelop(null)} footer={<Btn onClick={()=>onDevelop(null)}>Close development</Btn>}><WordPressRepositoryDevelopment key={`${site.id}:${kind}:${developed.slug}`} targetPlugin={{siteId:site.id,slug:developed.slug,kind,name:title(developed),siteName:site.name}}/></Modal>}
+    {localGit&&<ThemeLocalGit site={{id:site.id,name:site.name}} slug={localGit.slug} themeName={title(localGit)} onClose={()=>setLocalGit(null)} onOpenDevelopment={()=>{const slug=localGit.slug;setLocalGit(null);void sources.refetch();onDevelop?.(slug);}}/>}
     {kind === "plugin" && !connectConnected && rows.some(row => row.slug === "zoer-connect" && row.status === "active") && <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border-default p-3"><div><h4 className="text-sm font-medium">Zoer Connect</h4><p className="text-xs text-text-secondary">Paste the connection info generated in WordPress.</p></div><WordPressConnect key={connectSiteId ?? site.id} siteId={connectSiteId ?? site.id} siteName={site.name} /></section>}
     <div className="flex flex-wrap items-center gap-2"><SearchInput className="order-first min-w-0 basis-full sm:order-none sm:flex-1 sm:basis-44" value={query} onChange={setQuery} placeholder={`Filter ${kind}s…`} /><Btn size="sm" variant="primary" icon={<Plus className="h-3.5 w-3.5" />} disabled={paused} onClick={() => { setAddOpen(true); setSearched(false); setSlug(""); }}>Add {kind}</Btn>{updates.length > 0 && <Btn size="sm" disabled={locked} onClick={() => plan("update", updates)}>Review {updates.length} {updates.length === 1 ? "update" : "updates"}</Btn>}</div>
     {paused && <p role="status" className="text-xs text-status-warning">A transfer is changing this site. {kind === "plugin" ? "Plugin" : "Theme"} changes are paused until it finishes, and this list may change.</p>}

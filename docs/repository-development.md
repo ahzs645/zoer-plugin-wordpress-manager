@@ -15,6 +15,36 @@ WordPress Manager owns the plugin development interface. Repos owns clone/import
 9. **Roll back code** in Development history restores the before-image while the site's current code still matches that update. Database content and saved page edits remain; activation-hook side effects are not reversed. The repository edits remain available for a subsequent update. Deactivate a newly installed plugin before rolling back to its absence.
 10. Commit/push source through Repos when ready. Publish the local copy's tested plugin through the existing reviewed **Publish local changes** workflow separately.
 
+## Installed themes and Start local Git (0.12.6)
+
+On a local DDEV or Kubernetes site, **Plugins & themes → Themes** shows a **Development** button on each installed theme (phones and desktop; also for the parent of an active child theme). It opens the theme's linked repository, or lets you link an unlinked repository with the site and `wp-content/themes/{slug}` fixed. A repository that already develops exactly this site, kind and slug is listed and selected even when it also has links on other sites; repositories linked to other sites for anything else are left out. Theme links match only theme links: a companion plugin with the same folder name keeps its own source.
+
+An unlinked theme also offers **Start local Git** (in the Development dialog and the row menu):
+
+1. `POST /wordpress-manager/sites/{siteId}/theme-repository/review` with `{slug}` reads the theme: name, version, file count, size, a fingerprint and a suggested repository name. The review is shown with an editable repository name.
+2. Only on **Create repository and initial commit**, `POST …/theme-repository/create` with `{slug, repositoryName, fingerprint}` copies the theme files into a new Repos repository with one initial commit, no remote, and adds its development link. The site is not changed. The answer must name the same site and theme and include `repositoryId`, `commit` and `linkId`; anything else is shown as an error.
+3. The host answers HTTP 409 for every creation error, so a 409 alone does not mean "stale". Only a changed or expired review, a refused fingerprint (message or a stale/fingerprint/expired code), HTTP 412 or a bare generic `Conflict` offers **Review again**. Every other message is shown as written. "The local commit … was saved in Repos … Linking failed" means the repository and commit exist: the dialog says so, offers Repos and never offers to create it again. Other failures say to check Repos before retrying, so a half-finished create is not repeated blindly.
+   "Plugin exceeds development limits." and "Unsupported plugin path." (review or create) mean the theme is outside the copy limits: at most 8 MiB and 1,000 files, and only file names Zoer accepts (no hidden files or unusual characters). Stock themes often are. The dialog explains this; nothing was copied and the site is unchanged.
+4. The result shows the commit and links to the repository files, Git history (`/#/repos/{id}/log`), Commit (`…/status`) and Development for that exact link (`?site=…&tab=development&repo=…&link=…`), plus copyable chat instructions.
+
+The review also offers **Or start it from chat**: a prompt with `@wordpress @site:…` that asks chat to call `wordpress_theme_repository_review` and, only after the repository name is confirmed, `wordpress_theme_repository_create` with the review's fingerprint. These host tools need Full access and the named `@site`; they create a private local repository with no remote and no site change.
+
+Site Editor changes are stored in the database, not in theme files; capture them with **Site Editor changes** after linking. Commit locally in Repos; adding a remote and pushing is a separate, later choice. The two theme-repository routes are Zoer host routes under the existing `workspace:wordpress` scope; the plugin adds no permission. Until the host provides them, Start local Git reports the host's error and changes nothing.
+
+## Extension library → Use on site (0.12.6)
+
+**Use on site** opens Development for a saved plugin or theme; see [the library guide](extension-library.md#use-on-site). The Development page shows what was handed over, opens the existing link form filled in (site, kind, installed folder, slug) and, for a reviewed build command, offers **Fill in this build command** in Builds. Every new link is added with `POST …/development/links`, also when the repository has no links yet, so another link is never replaced; an existing link of the same site folder is opened instead. Changing an existing link sends its exact `linkId` (`PUT …/development`); only a single legacy link without an id may be changed without one. Review, update, activation, rollback and Push to live are unchanged.
+
+## Several links and chat
+
+A repository can link several site folders. The Development page opens the link named in the URL (`link=`), else a link of the selected site, and only then the first one; a handoff to a site the repository is not linked to yet never opens another site's link. **Chat instructions for this link** (and the prompts in Use on site and Start local Git) start with `@wordpress @site:<id> @repo:<id>`. IDs are encoded as Zoer encodes resource tokens, `encodeURIComponent(id)` with `.` as `%2E`; site and repository names are quoted as data. The instructions tell chat to:
+
+- call `wordpress_development_status`, use only the link with the exact site, kind, slug and folder, and pass its `link_id` to `wordpress_development_review` and `wordpress_development_apply` (required when the repository has several links). If no link matches, status has no link IDs, or a tool or `link_id` is unsupported (an older Zoer), chat stops instead of falling back to another link;
+- call `wordpress_development_link` only for a link that does not exist yet and only when asked. It adds a link and never changes another one; chat then reads status again for the new `link_id`;
+- check `wordpress_development_build_status`, show the source commit before `wordpress_development_build`, and keep the saved Build job. That tool runs only the saved job on committed files with live updates off and takes no command;
+- apply an update only after separate approval to change that site, and not activate, Push to live or touch another site;
+- commit locally. Only the chat that created a repository with `wordpress_theme_repository_create` may commit to it directly; another chat submits a reviewed Commit. Pushing to a remote or publishing the source is a separate request.
+
 ## Tools and saved builds
 
 The host prepares checksum-pinned PHP/Composer in the native computer's private runtime storage. Tools are available in Terminal, Chat exec and Scripts. The worker debounces saved edits, builds serially, logs progress with a 15-minute budget, and blocks review/apply when its current build is failed, running or stale. It excludes generated output/dependencies and watches manifest/lock changes. Starting an enabled computer or restarting the host reconciles saved settings; opening a view never starts a stopped computer automatically.
@@ -81,8 +111,8 @@ operator pathway is not a dedicated local-import button in the interface.
 
 Keep theme repairs in their own maintained repository. The Intramurals theme now
 has [reviewed source and a canonical ZIP](https://github.com/ahzs645/unbc-intramurals-theme/pull/1).
-Use the site-edit skill's hash/recovery/readback workflow for local changes;
-Themes does not yet expose the plugin Development source-link interface. Physical
+Since 0.12.6 a local theme has the same Development entry as a plugin (see
+*Installed themes and Start local Git* above). Physical
 phone/tablet acceptance and program dates/staff details require separate input.
 
 For new local-site development browser sessions, prefer Zoer’s Playwright Chromium

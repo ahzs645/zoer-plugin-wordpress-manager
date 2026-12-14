@@ -2,13 +2,16 @@ import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Btn, EmptyState, Modal, Select, controlClass, selectClass, textareaClass } from "@zoer/plugin-ui/controls";
 import { PluginPage } from "@zoer/plugin-ui/workspace";
-import { Copy, Download, ExternalLink, Library, Plus, RefreshCw, Upload } from "lucide-react";
+import { Copy, Download, ExternalLink, Library, Plus, RefreshCw, Rocket, Upload } from "lucide-react";
 import { runAction } from "../../host/actions";
 import { engineKeys, useCatalogKind, type CatalogRecord } from "../../lib/queries/plugin-engine";
 import { stackClient } from "../../lib/api/stack-client";
 import { LIBRARY_KIND, MAX_MANIFEST_BYTES, extensionEntry, manifestLocation, parseManifest, libraryRecords, libraryEntries, exportLibrary, type LibraryEntry, type LibraryManifest, type LibraryRecord, type LibrarySource, type ManifestSource } from "../../lib/extension-library/library";
 import { InlineAlert } from "@zoer/plugin-ui/controls";
 import FilterChips from "./FilterChips";
+import LibraryUseOnSite from "./LibraryUseOnSite";
+import type { DevelopmentHandoff } from "./developmentHandoff";
+import { LIBRARY_PRESETS, presetFor, type LibraryPreset } from "../../lib/extension-library/presets";
 
 const example = JSON.stringify({ schemaVersion: 1, repositories: [{ kind: "plugin", name: "Our forms", slug: "our-forms", repositoryUrl: "https://github.com/example/our-forms", ref: "main", path: "." }], manifests: [] }, null, 2);
 const message = (error: unknown) => error instanceof Error ? error : new Error("The library could not be updated.");
@@ -17,7 +20,7 @@ function downloadManifest(manifest: LibraryManifest) {
   const link = document.createElement("a"); link.href = url; link.download = "wordpress-library.json"; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-export default function WordPressExtensionLibrary({ onBack }: { onBack: () => void }) {
+export default function WordPressExtensionLibrary({ onBack, onUseOnSite }: { onBack: () => void; /** Opens Development with the chosen site, repository and folders. */ onUseOnSite?: (handoff: DevelopmentHandoff) => void }) {
   const catalog = useCatalogKind(LIBRARY_KIND, { refetchInterval: 30_000 });
   const client = useQueryClient();
   const [editor, setEditor] = useState<{ type: "repository" | "manifest" | "import"; record?: LibraryRecord } | null>(null);
@@ -27,6 +30,7 @@ export default function WordPressExtensionLibrary({ onBack }: { onBack: () => vo
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [remove, setRemove] = useState<LibraryRecord | null>(null);
+  const [using, setUsing] = useState<{ entry: LibraryEntry; preset: LibraryPreset | null } | null>(null);
   const parsed = useMemo(() => {
     try { return { sources: libraryRecords(catalog.data ?? []), entries: libraryEntries(catalog.data ?? []), error: null }; }
     catch (error) { return { sources: [], entries: [], error: message(error) }; }
@@ -50,7 +54,7 @@ export default function WordPressExtensionLibrary({ onBack }: { onBack: () => vo
   return <PluginPage title="Extension library" onBack={onBack} backLabel="Back to sites" fill actions={actions} primary={<Btn variant="primary" icon={<Plus className="h-4 w-4" />} disabled={!ready || !!busy} onClick={addRepository}>Add repository</Btn>}>
   <div className="min-h-0 flex-1 overflow-y-auto">
   <section aria-label="WordPress extension library" className="min-w-0 space-y-5 p-3 sm:p-4">
-    {!empty && <p className="max-w-2xl text-sm text-text-secondary">Reference a saved plugin or theme in chat with <code>@wordpress</code>. Use Development to build and install it.</p>}
+    {!empty && <p className="max-w-2xl text-sm text-text-secondary">Reference a saved plugin or theme in chat with <code>@wordpress</code>.{onUseOnSite ? " Use on site picks a local site and repository, then continues in Development to link, build, review and install it." : " Use Development to build and install it."}</p>}
     {(catalog.error || parsed.error || error) && <InlineAlert error={catalog.error || parsed.error || error} onRetry={catalog.error ? () => void catalog.refetch() : undefined} onDismiss={error ? () => setError(null) : undefined} />}
     {notice && <p role="status" className="text-sm text-text-secondary">{notice}</p>}
     {catalog.isPending ? <p role="status">Loading library…</p> : empty ? <EmptyState icon={<Library className="h-7 w-7" />} title="No saved plugins or themes" description="Add a GitHub repository or a manifest, then reference it in chat with @wordpress." /> : null}
@@ -58,11 +62,16 @@ export default function WordPressExtensionLibrary({ onBack }: { onBack: () => vo
       <div className="flex flex-wrap items-center gap-3"><input aria-label="Search extension library" placeholder="Search plugins, themes and repositories" value={query} onChange={event => setQuery(event.target.value)} className={controlClass("compact", "min-w-0 flex-1")} /><FilterChips label="Extension type" value={kind} onChange={setKind} options={[{ value: "all", label: "All" }, { value: "plugin", label: "Plugins" }, { value: "theme", label: "Themes" }]} /></div>
       <ul className="divide-y divide-border-default" aria-label="Saved plugins and themes">{entries.map(entry => <li key={entry.key} className="flex min-w-0 flex-wrap items-start justify-between gap-3 py-3">
         <div className="min-w-0 flex-1"><p className="break-words text-sm font-medium text-text-heading">{entry.name} <span className="font-normal text-text-muted">· {entry.kind}</span></p>{entry.description && <p className="mt-1 break-words text-sm text-text-secondary">{entry.description}</p>}<a href={entry.repositoryUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex max-w-full items-center gap-1 break-all text-sm text-accent underline">{entry.repositoryUrl.replace("https://github.com/", "")}<ExternalLink className="h-3 w-3 shrink-0" /></a><p className="mt-1 break-all text-xs text-text-secondary">{entry.slug} · {entry.ref} · {entry.path}</p><p className="mt-1 break-words text-xs text-text-muted">From {entry.origins.join(", ")}</p></div>
-        <Btn size="sm" disabled={!!busy} icon={<Copy className="h-3.5 w-3.5" />} onClick={() => void work(entry.key, async () => { await navigator.clipboard.writeText(`@wordpress Use the saved ${entry.kind} ${JSON.stringify(entry.name)} from the extension library: ${entry.repositoryUrl}, ref ${entry.ref}, path ${entry.path}, slug ${entry.slug}.`); setNotice(`Copied a chat reference for ${entry.name}.`); })}>Copy chat reference</Btn>
+        <div className="flex flex-wrap gap-2">{onUseOnSite && <Btn size="sm" variant="primary" disabled={!!busy} icon={<Rocket className="h-3.5 w-3.5" />} aria-label={`Use ${entry.name} on a local site`} onClick={() => setUsing({ entry, preset: presetFor(entry) })}>Use on site</Btn>}<Btn size="sm" disabled={!!busy} icon={<Copy className="h-3.5 w-3.5" />} onClick={() => void work(entry.key, async () => { await navigator.clipboard.writeText(`@wordpress Use the saved ${entry.kind} ${JSON.stringify(entry.name)} from the extension library: ${entry.repositoryUrl}, ref ${entry.ref}, path ${entry.path}, slug ${entry.slug}.`); setNotice(`Copied a chat reference for ${entry.name}.`); })}>Copy chat reference</Btn></div>
       </li>)}</ul>{!entries.length && <p className="text-sm text-text-secondary">No plugins or themes match this search.</p>}
     </>}
+    {ready && <section aria-label="Ready-made entries" className="min-w-0 space-y-2"><h3 className="text-sm font-medium text-text-heading">Ready-made</h3><ul className="divide-y divide-border-default">{LIBRARY_PRESETS.map(preset => { const saved = parsed.entries.some(entry => presetFor(entry)?.id === preset.id); return <li key={preset.id} className="flex min-w-0 flex-wrap items-start justify-between gap-3 py-3">
+      <div className="min-w-0 flex-1"><p className="break-words text-sm font-medium text-text-heading">{preset.entry.name} <span className="font-normal text-text-muted">· {preset.entry.kind}{saved ? " · saved" : ""}</span></p><p className="mt-1 break-words text-sm text-text-secondary">{preset.entry.description}</p><p className="mt-1 break-all text-xs text-text-secondary">{preset.entry.repositoryUrl.replace("https://github.com/", "")} · {preset.entry.ref} · source {preset.entry.path} · installs {preset.installFolder} · build <code>{preset.build.command}</code> (reviewed before use)</p></div>
+      <div className="flex flex-wrap gap-2">{onUseOnSite && <Btn size="sm" disabled={!!busy} icon={<Rocket className="h-3.5 w-3.5" />} aria-label={`Use ${preset.entry.name} on a local site`} onClick={() => setUsing({ entry: preset.entry, preset })}>Use on site</Btn>}<Btn size="sm" disabled={!!busy || saved} loading={busy === `preset:${preset.id}`} onClick={() => void work(`preset:${preset.id}`, async () => { await runAction("library.save", { source: { v: 1, type: "repository", entry: extensionEntry(preset.entry) } }); setNotice(`${preset.entry.name} saved to the library.`); })}>{saved ? "Saved" : "Save to library"}</Btn></div>
+    </li>; })}</ul></section>}
     {!!parsed.sources.length && <section aria-label="Library sources" className="min-w-0 space-y-2"><h3 className="text-sm font-medium text-text-heading">Manage sources</h3><p className="text-xs text-text-secondary">Refreshing a manifest reads its latest contents before you save a replacement. Removing a source keeps entries still supplied by another source.</p><ul className="divide-y divide-border-default">{parsed.sources.map(source => <li key={source.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 py-3"><div className="min-w-0 flex-1"><p className="break-words text-sm text-text-primary">{source.title}</p><p className="break-all text-xs text-text-muted">{source.data.type === "repository" ? source.data.entry.repositoryUrl : source.data.source.repositoryUrl ? `${source.data.source.repositoryUrl} · ${source.data.source.ref} · ${source.data.source.path}` : "Imported manifest snapshot"}</p></div><div className="flex gap-2"><Btn size="sm" disabled={!!busy} onClick={() => setEditor({ type: source.data.type, record: source })}>{source.data.type === "manifest" ? "Review / refresh" : "Edit"}</Btn><Btn size="sm" disabled={!!busy} onClick={() => setRemove(source)}>Remove</Btn></div></li>)}</ul></section>}
     {editor && <LibrarySourceEditor type={editor.type} record={editor.record} onClose={() => setEditor(null)} onSaved={async () => { await changed(); setEditor(null); setNotice("Library saved and read back successfully."); }} />}
+    {using && onUseOnSite && <LibraryUseOnSite entry={using.entry} preset={using.preset} onClose={() => setUsing(null)} onContinue={handoff => { setUsing(null); onUseOnSite(handoff); }} />}
     {remove && <Modal fit title="Remove library source" onClose={() => { if (!busy) setRemove(null); }} footer={<><Btn disabled={!!busy} onClick={() => setRemove(null)}>Cancel</Btn><Btn disabled={!!busy} loading={busy === "remove"} onClick={() => void work("remove", async () => { await runAction("library.remove", { id: remove.id }); setRemove(null); setNotice("Source removed from the library."); })}>Remove source</Btn></>}><p className="text-sm">Remove {remove.title} from this library? Its GitHub repository and installed WordPress sites are preserved.</p>{error && <InlineAlert error={error} />}</Modal>}
   </section>
   </div>
