@@ -111,6 +111,7 @@ import { DEPLOY_KIND, GROUP_NAME_KIND, makeMainLive, parseGroupName, parseSiteDe
 import { extensionManagementNote, rememberConnectedWordPressSite } from "../../lib/queries/connected-wordpress-site";
 import SiteCardList, { type SiteCardControls } from "./SiteCardList";
 import SiteFavicon from "./SiteFavicon";
+import SiteNameForm, { SITE_NAME_FORM_ID } from "./SiteNameForm";
 import { siteScopeChoices } from "./siteScopeChoices";
 import { moveSiteCard, orderedSiteCards, readSiteCardPreferences, saveSiteCardPreferences, siteCardFaviconSite, siteCardId, siteCardMembers } from "./siteCardPreferences";
 
@@ -461,6 +462,7 @@ export default function WordPressManager({ page = "WordPress" }: { /** Page titl
   const cardName = (group: WordPressSiteGroup) => group.kind === "site" ? displaySiteName(group.site) : groupNames.get(group.id) ?? group.source.name;
   const editingLocalName = editSite && isLocalWordPress(editSite);
   const editingExternalName = editSite && canNameExternalCard(editSite);
+  const canSaveName = !(editingLocalName && !editName.trim()) && editName.trim().length <= 100 && busy === null;
   const visibleGroups = filterWordPressSiteGroups(siteGroups, siteQuery, identity.aliases, cardName);
   const faviconGroup = siteGroups.find(group => siteCardId(group) === faviconCardId);
   const chooseFavicon = (id: string) => { setFaviconCardId(id); setFaviconChoice(cardPreferences.faviconSites[id] ?? ""); };
@@ -1075,10 +1077,10 @@ export default function WordPressManager({ page = "WordPress" }: { /** Page titl
         </div>}
       </div>}
 
-      {editSite && <Modal mobileSheet fit title="Edit WordPress site" onClose={() => { if (busy === null) setEditSite(null); }} footer={<div className="flex justify-end gap-2"><Btn disabled={busy !== null} onClick={() => setEditSite(null)}>Cancel</Btn>{(editingLocalName || editingExternalName) && <Btn variant="primary" disabled={(editingLocalName && !editName.trim()) || editName.trim().length > 100 || busy !== null} loading={busy === `rename:${editSite.id}`} onClick={() => void saveSiteName()}>Save name</Btn>}</div>}>
+      {editSite && <Modal mobileSheet fit title="Edit WordPress site" onClose={() => { if (busy === null) setEditSite(null); }} footer={<div className="flex justify-end gap-2"><Btn disabled={busy !== null} onClick={() => setEditSite(null)}>Cancel</Btn>{(editingLocalName || editingExternalName) && <Btn form={SITE_NAME_FORM_ID} type="submit" variant="primary" disabled={!canSaveName} loading={busy === `rename:${editSite.id}`}>Save name</Btn>}</div>}>
         <div className="space-y-4 text-sm">
           {editError && <div role="alert" className="rounded-md border border-status-error/30 bg-status-error/10 px-3 py-2 text-status-error">{editError}</div>}
-          {editingLocalName || editingExternalName ? <div><label className="block"><span className="mb-1.5 block text-text-primary">Name in Zoer</span><input value={editName} maxLength={100} onChange={event => setEditName(event.target.value)} className={controlClass()} /></label>{editingExternalName && <p className="mt-2 text-xs text-text-secondary">Clear the display name to restore the original name.</p>}</div> : <p className="text-text-secondary">{editSite.provider === "hostinger" ? "This name comes from the Hostinger WordPress installation. Change the site title in WordPress admin under Settings → General, then refresh sites." : "This name was saved when the site was connected. To change it, reconnect the site with the preferred name."}</p>}
+          {editingLocalName || editingExternalName ? <SiteNameForm value={editName} onChange={setEditName} canSave={canSaveName} onSave={() => void saveSiteName()}>{editingExternalName && <p className="mt-2 text-xs text-text-secondary">Clear the display name to restore the original name.</p>}</SiteNameForm> : <p className="text-text-secondary">{editSite.provider === "hostinger" ? "This name comes from the Hostinger WordPress installation. Change the site title in WordPress admin under Settings → General, then refresh sites." : "This name was saved when the site was connected. To change it, reconnect the site with the preferred name."}</p>}
           <div><div className="mb-1.5 text-text-primary">Site URL</div><div className="break-all rounded-md border border-border-default bg-surface-secondary px-3 py-2 text-text-secondary">{editSite.managedUrl || editSite.url || editSite.domain || "No public URL"}</div><p className="mt-2 text-xs leading-5 text-text-secondary">{isLocalWordPress(editSite) ? "Zoer keeps this development address stable so existing links and logins continue to work. The WordPress site title can be changed separately in WordPress admin under Settings → General." : editSite.provider === "hostinger" ? "Change the production domain in Hostinger. Zoer will discover the updated address after you refresh sites." : "Reconnect this site with its new address through Add site."}</p></div>
         </div>
       </Modal>}
