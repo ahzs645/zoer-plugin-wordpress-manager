@@ -18,7 +18,7 @@ type PilotBackup = { id: string; createdAt: string; kind?: "manual" | "recovery"
 
 export default function WordPressKubernetesPilot({ onClose }: { onClose: () => void }) {
   const client = useQueryClient();
-  const query = useQuery({ queryKey: [...wordpressKeys.all(), "kubernetes-pilot"], queryFn: () => json<{ enabled: boolean; maxSites?: number; maxRunning?: number; sites: Array<{ id: string; name: string; status: string; url: string | null; policy: PilotSleepPolicy; backups: PilotBackup[]; recovery?: PilotRecovery | null; measurements: Array<{service:string;memoryBytes:number;cpuPercent:number}> | null }> }>("/wordpress-manager/runtime-pilots"), refetchInterval: 5000 });
+  const query = useQuery({ queryKey: [...wordpressKeys.all(), "kubernetes-pilot"], queryFn: () => json<{ enabled: boolean; maxSites?: number; maxRunning?: number; sites: Array<{ id: string; name: string; status: string; url: string | null; policy: PilotSleepPolicy; database?: "shared" | "own"; backups: PilotBackup[]; recovery?: PilotRecovery | null; measurements: Array<{service:string;memoryBytes:number;cpuPercent:number}> | null }> }>("/wordpress-manager/runtime-pilots"), refetchInterval: 5000 });
   const [name, setName] = useState(""), [busy, setBusy] = useState<string | null>(null), [error, setError] = useState<unknown>(null);
   const [receipts, setReceipts] = useState<Record<string, string>>({});
   const [selectedBackups, setSelectedBackups] = useState<Record<string, string>>({});
@@ -45,7 +45,7 @@ export default function WordPressKubernetesPilot({ onClose }: { onClose: () => v
     } catch (e) { setError(e); await query.refetch(); } finally { setBusy(null); }
   }
   return <Modal title="Kubernetes WordPress pilot" onClose={() => { if (!busy) onClose(); }} footer={<Btn disabled={!!busy} onClick={onClose}>Done</Btn>}><div className="space-y-4 text-sm">
-    <p>Experimental: each pilot runs WordPress and MariaDB directly on Kubernetes, with separate retained volumes and explicit resource budgets. Storage stays on the selected node. Transfers use the managed copy workflow. Admin auto-login is not available for this runtime.</p>
+    <p>Experimental: each pilot runs WordPress directly on Kubernetes with its own files, database and login. New pilots share one MariaDB server, which sleeps when none of them runs; older pilots keep their own. Storage stays on the selected node. Transfers use the managed copy workflow. Admin auto-login is not available for this runtime.</p>
     {error != null && <InlineAlert error={error} onDismiss={() => setError(null)} />}
     {query.error != null && <InlineAlert error={query.error} onRetry={() => void query.refetch()} />}
     {query.data?.enabled && <div className="space-y-2"><Field label="Pilot name" value={name} onChange={setName} disabled={!!busy} /><Btn variant="primary" loading={busy === "create"} disabled={!!busy || !name.trim() || name.length > 80} onClick={() => void act("", "create", { name })}>Create Kubernetes pilot</Btn><p className="text-xs text-text-secondary">Creates a new development site. Preparation can take several minutes.</p></div>}
@@ -65,7 +65,7 @@ export default function WordPressKubernetesPilot({ onClose }: { onClose: () => v
     </div>
     {site.status === "running" && <div className="flex flex-wrap items-end gap-2"><Field label="Baseline name" value={baselineNames[site.id] ?? ""} onChange={v => setBaselineNames(old => ({ ...old, [site.id]: v }))} disabled={!!busy || busySite(site.id)} placeholder={`${site.name} baseline`} /><Btn size="sm" disabled={!!busy || busySite(site.id)} loading={busy === `baseline:${site.id}`} onClick={async () => { const name = (baselineNames[site.id] ?? "").trim() || `${site.name} baseline`; if (await baselineAction(`baseline:${site.id}`, `/${encodeURIComponent(site.id)}/baseline`, { name })) setBaselineNames(old => ({ ...old, [site.id]: "" })); }}>Save as baseline</Btn></div>}
     {busySite(site.id) && <p role="status" className="text-sm">{OPERATION_LABELS[operations.find(op => op.status === "running" && op.siteId === site.id)!.kind]}…</p>}
-    <p className="text-xs text-text-secondary">Budgets: web 1 GiB / 2 CPU; database 768 MiB / 1 CPU. {site.measurements?.length ? site.measurements.map(m => `${m.service}: ${(m.memoryBytes / 1024 ** 2).toFixed(0)} MiB, ${m.cpuPercent.toFixed(2)}% CPU`).join(" · ") : "Measurements unavailable while stopped or before the first sample."}</p>{receipts[site.id] && <p role="status" className="break-all">{receipts[site.id]}</p>}</section>)}
+    <p className="text-xs text-text-secondary">Budgets: web 1 GiB / 2 CPU; {site.database === "shared" ? "database on the shared server (1 GiB / 2 CPU for all pilots)" : "database 768 MiB / 1 CPU"}. {site.measurements?.length ? site.measurements.map(m => `${m.service}: ${(m.memoryBytes / 1024 ** 2).toFixed(0)} MiB, ${m.cpuPercent.toFixed(2)}% CPU`).join(" · ") : "Measurements unavailable while stopped or before the first sample."}</p>{receipts[site.id] && <p role="status" className="break-all">{receipts[site.id]}</p>}</section>)}
     {receipts[""] && <p role="status">{receipts[""]}</p>}
     {query.data?.enabled && <section aria-label="Site baselines" className="space-y-2">
       <h4 className="font-semibold">Baselines</h4>
